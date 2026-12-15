@@ -1,0 +1,83 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "1. Install Dependencies",
+      "type": "shell",
+      "command": "npm install",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "focus": true
+      },
+      "detail": "Installs all node_modules, Hardhat, Ethers, and frontend libraries."
+    },
+    {
+      "label": "2. Compile Solidity Smart Contracts",
+      "type": "shell",
+      "command": "npx hardhat compile",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "detail": "Compiles Voting.sol smart contract and generates JSON artifacts."
+    },
+    {
+      "label": "3. Start Hardhat Node (Terminal 1)",
+      "type": "shell",
+      "command": "npx hardhat node",
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "Started HTTP and WebSocket JSON-RPC server at.*"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "group": "blockchain"
+      },
+      "detail": "Spawns the local Hardhat EVM blockchain on http://127.0.0.1:8545 with 20 pre-funded test accounts."
+    },
+    {
+      "label": "4. Deploy Smart Contract & Seed Voters",
+      "type": "shell",
+      "command": "npx hardhat run scripts/deploy.js --network localhost",
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      },
+      "detail": "Deploys Voting.sol to the local Hardhat node and pre-authorizes all students from voters.csv."
+    },
+    {
+      "label": "5. Start Web Application (Terminal 2)",
+      "type": "shell",
+      "command": "npm run dev",
+      "isBackground": true,
+      "problemMatcher": {
+        "pattern": {
+          "regexp": "^$"
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": ".*",
+          "endsPattern": "Server listening on.*"
+        }
+      },
+      "presentation": {
+        "reveal": "always",
+        "panel": "new",
+        "group": "frontend"
+      },
+      "detail": "Starts the full-stack Express + Vite development server at http://localhost:3000."
+    }
+  ]
+}

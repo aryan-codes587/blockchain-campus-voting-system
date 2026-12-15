@@ -1,0 +1,7 @@
+roll_number,address,name,email,department,role
+CO22D001,0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266,Alice Administrator,alice@university.edu,Computer Science,Admin / Owner
+CO22D002,0x70997970c51812dc3a010c7d01b50e0d17dc79c8,Bob Smith,bob.smith@university.edu,Engineering,Voter
+CO22D003,0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc,Charlie Brown,charlie.b@university.edu,Mathematics,Voter
+CO22D004,0x90f79bf6eb2c4f870365e785982e1f101e93b906,Diana Prince,diana.p@university.edu,Physics,Voter
+CO22D005,0x15d34aaf54267db7d7c367839aaf71a00a2c6a65,Evan Wright,evan.w@university.edu,Data Science,Voter
+CO22D1,0x23618e81e3f5cdfb7ee807456651b0299c63dd6f,Aryan Lakhani,aryanlakhani.co22d1@scet.ac.in,Computer Science,Voter

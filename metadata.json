@@ -1,0 +1,5 @@
+{
+  "name": "Blockchain Voting System",
+  "description": "A minimalist blockchain voting application on simulated Hardhat network using Solidity smart contract and voters CSV data.",
+  "requestFramePermissions": [],
+}
