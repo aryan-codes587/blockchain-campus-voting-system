@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { Lock, Shield, KeyRound, AlertCircle, X, CheckCircle2 } from "lucide-react";
 
 interface AdminLoginModalProps {
@@ -18,16 +18,52 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState<number | null>(null);
+  const [now, setNow] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setNow(Date.now());
+    if (lockoutUntil === null || Date.now() >= lockoutUntil) {
+      setError("");
+    }
+    setLoading(false);
+  }, [isOpen, lockoutUntil]);
+
+  useEffect(() => {
+    if (!isOpen || lockoutUntil === null) return;
+    const timer = window.setInterval(() => {
+      const current = Date.now();
+      setNow(current);
+      if (current >= lockoutUntil) {
+        setLockoutUntil(null);
+        setFailedAttempts(0);
+        setError("");
+      }
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [isOpen, lockoutUntil]);
 
   if (!isOpen) return null;
 
-  const isLockedOut = lockoutUntil !== null && Date.now() < lockoutUntil;
-  const remainingLockoutSec = isLockedOut ? Math.ceil((lockoutUntil - Date.now()) / 1000) : 0;
+  const isLockedOut = lockoutUntil !== null && now < lockoutUntil;
+  const remainingLockoutSec = isLockedOut ? Math.max(1, Math.ceil((lockoutUntil - now) / 1000)) : 0;
+
+  const handleClose = () => {
+    setAdminId("");
+    setPassword("");
+    if (!isLockedOut) {
+      setError("");
+    }
+    setLoading(false);
+    onClose();
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (isLockedOut) {
-      setError(`Terminal locked due to excessive failed attempts. Try again in ${remainingLockoutSec}s.`);
+    const current = Date.now();
+    if (lockoutUntil !== null && current < lockoutUntil) {
+      const secs = Math.max(1, Math.ceil((lockoutUntil - current) / 1000));
+      setError(`Terminal locked due to excessive failed attempts. Try again in ${secs}s.`);
       return;
     }
 
@@ -47,6 +83,9 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         setLoading(false);
         setFailedAttempts(0);
         setLockoutUntil(null);
+        setAdminId("");
+        setPassword("");
+        setError("");
         onSuccess();
         onClose();
       } else {
@@ -57,6 +96,7 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
         if (nextAttempts >= 3) {
           const lockTime = Date.now() + 30000; // 30 second penalty lockout
           setLockoutUntil(lockTime);
+          setNow(Date.now());
           setError("SECURITY LOCKOUT: 3 consecutive failed attempts. Admin portal locked for 30 seconds.");
         } else {
           setError(`Access Denied: Invalid Admin ID or Password (${3 - nextAttempts} attempt(s) remaining).`);
@@ -66,13 +106,14 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
       <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative space-y-6">
         
         {/* Close Button */}
         <button
-          onClick={onClose}
-          className="absolute top-5 right-5 text-slate-400 hover:text-slate-200 p-1.5 rounded-xl hover:bg-slate-800 transition"
+          type="button"
+          onClick={handleClose}
+          className="absolute top-5 right-5 text-slate-400 hover:text-slate-200 p-1.5 rounded-xl hover:bg-slate-800 transition cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -136,8 +177,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
           <div className="pt-2 flex items-center gap-3">
             <button
               type="button"
-              onClick={onClose}
-              className="w-1/3 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition"
+              onClick={handleClose}
+              className="w-1/3 py-3 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition cursor-pointer"
             >
               Cancel
             </button>

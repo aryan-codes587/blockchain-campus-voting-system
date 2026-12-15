@@ -16,7 +16,11 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
 }) => {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [hoveredCandidate, setHoveredCandidate] = useState<Candidate | null>(null);
+  const [hoveredCandidateId, setHoveredCandidateId] = useState<number | null>(null);
+  const hoveredCandidate =
+    hoveredCandidateId !== null
+      ? candidates.find((c) => c.id === hoveredCandidateId) || null
+      : null;
 
   // Vibrant, accessible palette matching the dark cybersecurity UI
   const colorPalette = [
@@ -29,6 +33,12 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
     "#f97316", // Orange
     "#14b8a6", // Teal
   ];
+
+  const getCandidateColor = (candidateId: number, fallbackIdx = 0) => {
+    const idx = candidates.findIndex((c) => c.id === candidateId);
+    const resolvedIdx = idx >= 0 ? idx : fallbackIdx;
+    return colorPalette[resolvedIdx % colorPalette.length];
+  };
 
   useEffect(() => {
     if (!svgRef.current || !containerRef.current) return;
@@ -118,12 +128,6 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
       .outerRadius(radius + 7)
       .cornerRadius(8);
 
-    // Color scale
-    const color = d3
-      .scaleOrdinal<string>()
-      .domain(candidates.map((c) => c.name))
-      .range(colorPalette);
-
     const dataReady = pie(candidates.filter((c) => Number(c.voteCount) > 0));
 
     // Arcs group
@@ -132,7 +136,7 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
       .data(dataReady)
       .enter()
       .append("path")
-      .attr("fill", (d) => color(d.data.name))
+      .attr("fill", (d, idx) => getCandidateColor(d.data.id, idx))
       .attr("stroke", "#0f172a")
       .attr("stroke-width", 2)
       .style("cursor", "pointer")
@@ -157,7 +161,7 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
           .duration(150)
           .attr("d", arcHover as any)
           .style("filter", "url(#chart-glow)");
-        setHoveredCandidate(d.data);
+        setHoveredCandidateId(d.data.id);
       })
       .on("mouseleave", function () {
         d3.select(this)
@@ -165,7 +169,7 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
           .duration(150)
           .attr("d", arc as any)
           .style("filter", "none");
-        setHoveredCandidate(null);
+        setHoveredCandidateId(null);
       });
 
     // Center display group
@@ -271,14 +275,14 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
           {candidates.map((c, idx) => {
             const count = Number(c.voteCount);
             const pct = totalVotes > 0 ? ((count / totalVotes) * 100).toFixed(1) : "0.0";
-            const clr = colorPalette[idx % colorPalette.length];
+            const clr = getCandidateColor(c.id, idx);
             const isHovered = hoveredCandidate?.id === c.id;
 
             return (
               <div
                 key={c.id}
-                onMouseEnter={() => setHoveredCandidate(c)}
-                onMouseLeave={() => setHoveredCandidate(null)}
+                onMouseEnter={() => setHoveredCandidateId(c.id)}
+                onMouseLeave={() => setHoveredCandidateId(null)}
                 className={`p-2 rounded-xl transition flex items-center justify-between cursor-pointer ${
                   isHovered ? "bg-slate-800 border border-indigo-500/40" : "hover:bg-slate-800/50"
                 }`}

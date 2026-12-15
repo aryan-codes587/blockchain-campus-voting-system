@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Header } from "./components/Header";
 import { VotingDashboard } from "./components/VotingDashboard";
 import { VoterAuthPortal } from "./components/VoterAuthPortal";
@@ -12,54 +12,121 @@ import { DEFAULT_HARDHAT_ACCOUNTS } from "./data/hardhatAccounts";
 import { web3Service } from "./services/web3Service";
 import defaultContractData from "./contracts/contractData.json";
 import { BUNDLED_VOTERS, BUNDLED_RAW_CSV, BUNDLED_PROJECT_FILES } from "./utils/votersRegistry";
+import {
+  ELECTION_STATE_STORAGE_KEY,
+  SESSION_STATE_STORAGE_KEY,
+  VoterParticipationMap,
+  loadPersistedElectionState,
+  loadPersistedSessionState,
+  savePersistedElectionState,
+  savePersistedSessionState,
+} from "./utils/electionStorage";
 
-const buildInitialVoterStates = (voterList: VoterDetail[]) => {
-  const initial: Record<string, { authorized: boolean; voted: boolean; votedCandidateId?: number }> = {};
-  voterList.forEach((v) => {
-    if (v.address) {
-      initial[v.address.toLowerCase()] = { authorized: true, voted: false };
-    }
-  });
-  return initial;
-};
+const ADMIN_OWNER_ACCOUNT: HardhatAccount = DEFAULT_HARDHAT_ACCOUNTS[0];
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>("vote");
-  const [userScreen, setUserScreen] = useState<UserScreen>("auth");
-  const [selectedAccount, setSelectedAccount] = useState<HardhatAccount>(DEFAULT_HARDHAT_ACCOUNTS[0]);
-  const [authenticatedVoter, setAuthenticatedVoter] = useState<VoterDetail | null>(null);
+  const initialElectionRef = useRef(loadPersistedElectionState(BUNDLED_VOTERS));
+  const initialSessionRef = useRef(loadPersistedSessionState());
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialSessionRef.current.activeTab);
+  const [userScreen, setUserScreen] = useState<UserScreen>(initialSessionRef.current.userScreen);
+  const [selectedAccount, setSelectedAccount] = useState<HardhatAccount>(
+    initialSessionRef.current.selectedAccount
+  );
+  const [authenticatedVoter, setAuthenticatedVoter] = useState<VoterDetail | null>(
+    initialSessionRef.current.authenticatedVoter
+  );
   const [web3Mode, setWeb3Mode] = useState<Web3Mode>("simulated");
-  
+
   const [voters, setVoters] = useState<VoterDetail[]>(BUNDLED_VOTERS);
   const [rawCsv, setRawCsv] = useState<string>(BUNDLED_RAW_CSV);
   const [projectFiles, setProjectFiles] = useState<Record<string, string>>(BUNDLED_PROJECT_FILES);
-  
+
   const [contractAddress, setContractAddress] = useState<string>(
     defaultContractData.address || "0x5FbDB2315678afecb367f032d93F642f64180aa3"
   );
   const [electionName, setElectionName] = useState<string>(
     defaultContractData.electionName || "2026 Student Council Presidential Election"
   );
-  
+
   // Election Stage Lifecycle: "not_started" | "active" | "ended"
-  const [electionStage, setElectionStage] = useState<ElectionStage>("active");
+  const [electionStage, setElectionStage] = useState<ElectionStage>(
+    initialElectionRef.current.electionStage
+  );
 
   // Admin Authentication State
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(false);
+  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(
+    initialSessionRef.current.isAdminAuthenticated
+  );
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(false);
 
-  const [candidates, setCandidates] = useState<Candidate[]>([
-    { id: 0, name: "Alice Johnson", voteCount: 0 },
-    { id: 1, name: "Bob Vance", voteCount: 0 },
-    { id: 2, name: "Charlie Chaplin", voteCount: 0 },
-  ]);
+  const [candidates, setCandidates] = useState<Candidate[]>(initialElectionRef.current.candidates);
 
-  // Track on-chain voting record per address
-  const [voterStates, setVoterStates] = useState<
-    Record<string, { authorized: boolean; voted: boolean; votedCandidateId?: number }>
-  >(() => buildInitialVoterStates(BUNDLED_VOTERS));
+  // Track on-chain voting record per address (Secret Ballot: candidate choice is never stored here)
+  const [voterStates, setVoterStates] = useState<VoterParticipationMap>(
+    initialElectionRef.current.voterStates
+  );
 
-  const [transactions, setTransactions] = useState<TransactionRecord[]>([]);
+  const [transactions, setTransactions] = useState<TransactionRecord[]>(
+    initialElectionRef.current.transactions
+  );
+
+  const transactionsRef = useRef<TransactionRecord[]>(transactions);
+  transactionsRef.current = transactions;
+
+  const votersRef = useRef<VoterDetail[]>(voters);
+  votersRef.current = voters;
+
+  // Persist election state whenever votes, stage, participation, or transactions change
+  useEffect(() => {
+    savePersistedElectionState({
+      candidates,
+      electionStage,
+      voterStates,
+      transactions,
+    });
+  }, [candidates, electionStage, voterStates, transactions]);
+
+  // Persist admin & voter session state across refreshes
+  useEffect(() => {
+    savePersistedSessionState({
+      isAdminAuthenticated,
+      activeTab,
+      userScreen,
+      authenticatedVoter,
+      selectedAccount,
+    });
+  }, [isAdminAuthenticated, activeTab, userScreen, authenticatedVoter, selectedAccount]);
+
+  // Redirect away from admin tabs if admin session is not active
+  useEffect(() => {
+    if (!isAdminAuthenticated && activeTab !== "vote") {
+      setActiveTab("vote");
+    }
+  }, [isAdminAuthenticated, activeTab]);
+
+  // Cross-tab synchronization if multiple tabs in the same browser are open
+  useEffect(() => {
+    const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === ELECTION_STATE_STORAGE_KEY && e.newValue) {
+        const latest = loadPersistedElectionState(votersRef.current);
+        setCandidates(latest.candidates);
+        setElectionStage(latest.electionStage);
+        setVoterStates(latest.voterStates);
+        setTransactions(latest.transactions);
+      } else if (e.key === SESSION_STATE_STORAGE_KEY && e.newValue) {
+        const latestSession = loadPersistedSessionState();
+        setIsAdminAuthenticated(latestSession.isAdminAuthenticated);
+        setActiveTab(latestSession.activeTab);
+        setUserScreen(latestSession.userScreen);
+        setAuthenticatedVoter(latestSession.authenticatedVoter);
+        setSelectedAccount(latestSession.selectedAccount);
+      }
+    };
+
+    window.addEventListener("storage", handleStorageSync);
+    return () => window.removeEventListener("storage", handleStorageSync);
+  }, []);
 
   // Fetch voters & project files from backend when running on Express (gracefully falls back to bundled data on static hosts like Vercel)
   const loadBackendData = useCallback(async () => {
@@ -71,6 +138,8 @@ export default function App() {
         fetch("/api/contract/data").catch(() => null),
       ]);
 
+      let activeVoters = votersRef.current;
+
       if (contractRes && contractRes.ok && contractRes.headers.get("content-type")?.includes("application/json")) {
         const cData = await contractRes.json();
         if (cData.address) setContractAddress(cData.address);
@@ -81,9 +150,10 @@ export default function App() {
       if (votersRes && votersRes.ok && votersRes.headers.get("content-type")?.includes("application/json")) {
         const data = await votersRes.json();
         if (Array.isArray(data.voters) && data.voters.length > 0) {
+          activeVoters = data.voters;
           setVoters(data.voters);
 
-          // Auto-authorize addresses present in voters.csv
+          // Auto-authorize addresses present in voters.csv without overwriting voted flags
           setVoterStates((prev) => {
             const next = { ...prev };
             data.voters.forEach((v: VoterDetail) => {
@@ -91,7 +161,7 @@ export default function App() {
               if (!next[key]) {
                 next[key] = { authorized: true, voted: false };
               } else {
-                next[key].authorized = true;
+                next[key] = { ...next[key], authorized: true };
               }
             });
             return next;
@@ -121,40 +191,34 @@ export default function App() {
       setWeb3Mode(status.mode);
 
       if (status.connected) {
+        const hasSimulatedFallbackVotes = transactionsRef.current.some(
+          (tx) => tx.method === "Voting.vote()" && tx.onChain === false
+        );
+
         const liveCandidates = await web3Service.fetchCandidates();
-        if (liveCandidates && liveCandidates.length > 0) {
+        if (liveCandidates && liveCandidates.length > 0 && !hasSimulatedFallbackVotes) {
           setCandidates(liveCandidates);
         }
         const liveStage = await web3Service.fetchElectionStage();
-        if (liveStage) {
+        if (liveStage && !hasSimulatedFallbackVotes) {
           setElectionStage(liveStage);
         }
+      } else {
+        // In simulated mode (such as Vercel), sync latest persisted browser election state
+        const persisted = loadPersistedElectionState(activeVoters);
+        setCandidates(persisted.candidates);
+        setElectionStage(persisted.electionStage);
+        setVoterStates(persisted.voterStates);
+        setTransactions(persisted.transactions);
       }
     } catch (err) {
-      console.warn("Backend API unavailable, using bundled voter registry and contract config:", err);
+      console.warn("Backend API unavailable, using bundled voter registry and persisted election state:", err);
     }
   }, []);
 
-  // Initialize deployment transaction on mount
+  // Load backend/chain status on mount without overwriting persisted transactions
   useEffect(() => {
     loadBackendData();
-
-    // Initial deployment tx record
-    const deployTx: TransactionRecord = {
-      id: "tx-0",
-      hash: "0x8aef12c3b890f1d2e3456789abcdef0123456789abcdef0123456789abcdef01",
-      blockNumber: 1,
-      from: DEFAULT_HARDHAT_ACCOUNTS[0].address,
-      fromName: "Alice Administrator (Contract Deployer)",
-      method: "Voting.constructor()",
-      details: "Contract deployed on Hardhat & loaded voters.csv whitelist",
-      timestamp: new Date().toLocaleTimeString(),
-      status: "success",
-      gasUsed: "1,245,890",
-      onChain: true,
-    };
-
-    setTransactions([deployTx]);
   }, [loadBackendData]);
 
   const currentVoterState = voterStates[selectedAccount.address.toLowerCase()] || {
@@ -191,6 +255,10 @@ export default function App() {
   // Cast vote on smart contract (User Action)
   const handleCastVote = async (candidateId: number) => {
     const addrKey = selectedAccount.address.toLowerCase();
+    if (electionStage !== "active" || voterStates[addrKey]?.voted) {
+      return;
+    }
+
     let onChainResult: { hash: string; blockNumber: number; gasUsed: string } | null = null;
 
     if (web3Mode !== "simulated") {
@@ -211,13 +279,13 @@ export default function App() {
         setCandidates(liveCandidates);
       } else {
         setCandidates((prev) =>
-          prev.map((c) => (c.id === candidateId ? { ...c, voteCount: c.voteCount + 1 } : c))
+          prev.map((c) => (c.id === candidateId ? { ...c, voteCount: Number(c.voteCount) + 1 } : c))
         );
       }
     } else {
       // Update candidate vote count locally
       setCandidates((prev) =>
-        prev.map((c) => (c.id === candidateId ? { ...c, voteCount: c.voteCount + 1 } : c))
+        prev.map((c) => (c.id === candidateId ? { ...c, voteCount: Number(c.voteCount) + 1 } : c))
       );
     }
 
@@ -234,7 +302,7 @@ export default function App() {
     const newTx: TransactionRecord = {
       id: `tx-${Date.now()}`,
       hash: onChainResult?.hash || `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
-      blockNumber: onChainResult?.blockNumber || (transactions.length + 2),
+      blockNumber: onChainResult?.blockNumber || (transactionsRef.current.length + 2),
       from: selectedAccount.address,
       fromName: "Verified Student Voter",
       method: "Voting.vote()",
@@ -248,14 +316,14 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
-  // Start Voting Control (Admin Only)
+  // Start Voting Control (Admin Only — always signs with Contract Owner account, never active voter account)
   const handleStartVoting = async () => {
     setElectionStage("active");
     let onChainResult: { hash: string; blockNumber: number; gasUsed: string } | null = null;
 
     if (web3Mode !== "simulated") {
       try {
-        onChainResult = await web3Service.startElection(selectedAccount);
+        onChainResult = await web3Service.startElection(ADMIN_OWNER_ACCOUNT);
       } catch (err) {
         console.warn("Could not call startVoting on-chain:", err);
       }
@@ -264,8 +332,8 @@ export default function App() {
     const newTx: TransactionRecord = {
       id: `tx-${Date.now()}`,
       hash: onChainResult?.hash || `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
-      blockNumber: onChainResult?.blockNumber || (transactions.length + 2),
-      from: selectedAccount.address,
+      blockNumber: onChainResult?.blockNumber || (transactionsRef.current.length + 2),
+      from: ADMIN_OWNER_ACCOUNT.address,
       fromName: "Admin Authority",
       method: "Voting.startVoting()",
       details: "Stage changed to Active. Voting opened to all whitelisted addresses in voters.csv.",
@@ -277,14 +345,14 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
-  // End Voting Control (Admin Only)
+  // End Voting Control (Admin Only — always signs with Contract Owner account, never active voter account)
   const handleEndVoting = async () => {
     setElectionStage("ended");
     let onChainResult: { hash: string; blockNumber: number; gasUsed: string } | null = null;
 
     if (web3Mode !== "simulated") {
       try {
-        onChainResult = await web3Service.endElection(selectedAccount);
+        onChainResult = await web3Service.endElection(ADMIN_OWNER_ACCOUNT);
       } catch (err) {
         console.warn("Could not call endVoting on-chain:", err);
       }
@@ -293,8 +361,8 @@ export default function App() {
     const newTx: TransactionRecord = {
       id: `tx-${Date.now()}`,
       hash: onChainResult?.hash || `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
-      blockNumber: onChainResult?.blockNumber || (transactions.length + 2),
-      from: selectedAccount.address,
+      blockNumber: onChainResult?.blockNumber || (transactionsRef.current.length + 2),
+      from: ADMIN_OWNER_ACCOUNT.address,
       fromName: "Admin Authority",
       method: "Voting.endVoting()",
       details: "Stage changed to Ended. Ballot permanently sealed & official results declared.",
@@ -306,7 +374,7 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
-  // Add new candidate (Admin Only)
+  // Add new candidate (Admin Only — always signs with Contract Owner account, never active voter account)
   const handleAddCandidate = async (name: string) => {
     const nextId = candidates.length;
     const newCandidate: Candidate = { id: nextId, name, voteCount: 0 };
@@ -316,7 +384,7 @@ export default function App() {
 
     if (web3Mode !== "simulated") {
       try {
-        onChainResult = await web3Service.addCandidate(name, selectedAccount);
+        onChainResult = await web3Service.addCandidate(name, ADMIN_OWNER_ACCOUNT);
       } catch (err) {
         console.warn("Could not addCandidate on-chain:", err);
       }
@@ -325,8 +393,8 @@ export default function App() {
     const newTx: TransactionRecord = {
       id: `tx-${Date.now()}`,
       hash: onChainResult?.hash || `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
-      blockNumber: onChainResult?.blockNumber || (transactions.length + 2),
-      from: selectedAccount.address,
+      blockNumber: onChainResult?.blockNumber || (transactionsRef.current.length + 2),
+      from: ADMIN_OWNER_ACCOUNT.address,
       fromName: "Admin Authority",
       method: "Voting.addCandidate(string)",
       details: `Registered new candidate: "${name}" (ID #${nextId})`,
@@ -338,13 +406,22 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
-  // Admin login success
+  // Open Admin Portal (go directly to dashboard if already authenticated, else prompt login modal)
+  const handleOpenAdminPortal = () => {
+    if (isAdminAuthenticated) {
+      setActiveTab("admin_dashboard");
+    } else {
+      setShowAdminLoginModal(true);
+    }
+  };
+
+  // Admin login success (preserves active voter session)
   const handleAdminLoginSuccess = () => {
     setIsAdminAuthenticated(true);
     setActiveTab("admin_dashboard");
   };
 
-  // Admin logout
+  // Admin logout (preserves active voter session, clears only admin privileges)
   const handleLogoutAdmin = () => {
     setIsAdminAuthenticated(false);
     setActiveTab("vote");
@@ -361,7 +438,7 @@ export default function App() {
         authenticatedVoter={authenticatedVoter}
         contractAddress={contractAddress}
         isAdminAuthenticated={isAdminAuthenticated}
-        onOpenAdminLogin={() => setShowAdminLoginModal(true)}
+        onOpenAdminLogin={handleOpenAdminPortal}
         onOpenAdminDashboard={() => setActiveTab("admin_dashboard")}
         onLogoutAdmin={handleLogoutAdmin}
         voterCount={voters.length}
@@ -373,13 +450,13 @@ export default function App() {
       {/* Main App Content */}
       <main className="pb-16">
         {/* User View: Clean, Minimalist Voting & Results */}
-        {activeTab === "vote" && (
+        {(activeTab === "vote" || !isAdminAuthenticated) && (
           userScreen === "auth" || !authenticatedVoter ? (
             /* Authentication Screen: Roll Number and Ethereum Wallet Address verification */
             <VoterAuthPortal
               voters={voters}
               onAuthenticate={handleVoterAuthenticate}
-              onOpenAdminLogin={() => setShowAdminLoginModal(true)}
+              onOpenAdminLogin={handleOpenAdminPortal}
               electionName={electionName}
               authenticatedVoter={authenticatedVoter}
               onGoToBallot={() => setUserScreen("ballot")}
@@ -395,14 +472,14 @@ export default function App() {
               electionStage={electionStage}
               onCastVote={handleCastVote}
               electionName={electionName}
-              onOpenAdminLogin={() => setShowAdminLoginModal(true)}
+              onOpenAdminLogin={handleOpenAdminPortal}
               onBack={() => setUserScreen("auth")}
             />
           )
         )}
 
         {/* Dedicated Admin Dashboard */}
-        {activeTab === "admin_dashboard" && (
+        {isAdminAuthenticated && activeTab === "admin_dashboard" && (
           <AdminDashboard
             electionName={electionName}
             electionStage={electionStage}
@@ -410,7 +487,7 @@ export default function App() {
             voters={voters}
             rawCsv={rawCsv}
             projectFiles={projectFiles}
-            selectedAccount={selectedAccount}
+            selectedAccount={ADMIN_OWNER_ACCOUNT}
             transactions={transactions}
             onStartVoting={handleStartVoting}
             onEndVoting={handleEndVoting}
