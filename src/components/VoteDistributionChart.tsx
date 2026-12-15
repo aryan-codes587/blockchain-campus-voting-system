@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import * as d3 from "d3";
 import { Candidate } from "../types";
-import { PieChart as PieChartIcon, Info, Users, Sparkles } from "lucide-react";
+import { PieChart as PieChartIcon, Info } from "lucide-react";
 
 interface VoteDistributionChartProps {
   candidates: Candidate[];
@@ -9,205 +9,91 @@ interface VoteDistributionChartProps {
   electionStage: string;
 }
 
+const COLOR_PALETTE = [
+  "#6366f1", // Indigo
+  "#10b981", // Emerald
+  "#f59e0b", // Amber
+  "#ec4899", // Pink
+  "#06b6d4", // Cyan
+  "#8b5cf6", // Purple
+  "#f97316", // Orange
+  "#14b8a6", // Teal
+];
+
 export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
   candidates,
   totalVotes,
   electionStage,
 }) => {
-  const svgRef = useRef<SVGSVGElement | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
   const [hoveredCandidateId, setHoveredCandidateId] = useState<number | null>(null);
   const hoveredCandidate =
     hoveredCandidateId !== null
       ? candidates.find((c) => c.id === hoveredCandidateId) || null
       : null;
 
-  // Vibrant, accessible palette matching the dark cybersecurity UI
-  const colorPalette = [
-    "#6366f1", // Indigo
-    "#10b981", // Emerald
-    "#f59e0b", // Amber
-    "#ec4899", // Pink
-    "#06b6d4", // Cyan
-    "#8b5cf6", // Purple
-    "#f97316", // Orange
-    "#14b8a6", // Teal
-  ];
-
   const getCandidateColor = (candidateId: number, fallbackIdx = 0) => {
     const idx = candidates.findIndex((c) => c.id === candidateId);
     const resolvedIdx = idx >= 0 ? idx : fallbackIdx;
-    return colorPalette[resolvedIdx % colorPalette.length];
+    return COLOR_PALETTE[resolvedIdx % COLOR_PALETTE.length];
   };
 
-  useEffect(() => {
-    const svgEl = svgRef.current;
-    if (!svgEl || !containerRef.current) return;
+  const width = 280;
+  const height = 280;
+  const radius = Math.min(width, height) / 2 - 14;
+  const innerRadius = radius * 0.62;
 
+  const { emptyRingPath, slices } = useMemo(() => {
     try {
-      // Interrupt any running transitions and clear previous elements
-      d3.select(svgEl).selectAll("*").interrupt().remove();
+      const emptyArc = d3
+        .arc<unknown>()
+        .innerRadius(innerRadius)
+        .outerRadius(radius)
+        .startAngle(0)
+        .endAngle(2 * Math.PI);
 
-      const width = 280;
-      const height = 280;
-      const radius = Math.min(width, height) / 2 - 14;
-      const innerRadius = radius * 0.62; // Donut style for modern clarity
+      const fallbackRing = emptyArc({}) || "";
 
-      const svg = d3
-        .select(svgEl)
-        .attr("viewBox", `0 0 ${width} ${height}`)
-        .attr("width", "100%")
-        .attr("height", "100%")
-        .append("g")
-        .attr("transform", `translate(${width / 2}, ${height / 2})`);
-
-      // Add glowing filter for dark theme aesthetics
-      const defs = svg.append("defs");
-      const filter = defs.append("filter").attr("id", "chart-glow");
-      filter
-        .append("feGaussianBlur")
-        .attr("stdDeviation", "3")
-        .attr("result", "coloredBlur");
-      const feMerge = filter.append("feMerge");
-      feMerge.append("feMergeNode").attr("in", "coloredBlur");
-      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
-
-      // Fallback display if zero votes cast yet
-      if (totalVotes === 0) {
-        const arc = d3
-          .arc<any>()
-          .innerRadius(innerRadius)
-          .outerRadius(radius)
-          .startAngle(0)
-          .endAngle(2 * Math.PI);
-
-        svg
-          .append("path")
-          .attr("d", arc)
-          .attr("fill", "#1e293b")
-          .attr("stroke", "#334155")
-          .attr("stroke-width", 2)
-          .attr("stroke-dasharray", "4,4");
-
-        // Center text
-        svg
-          .append("text")
-          .attr("text-anchor", "middle")
-          .attr("dy", "-0.2em")
-          .attr("fill", "#94a3b8")
-          .attr("font-size", "13px")
-          .attr("font-weight", "600")
-          .text("0 Votes");
-
-        svg
-          .append("text")
-          .attr("text-anchor", "middle")
-          .attr("dy", "1.4em")
-          .attr("fill", "#64748b")
-          .attr("font-size", "10px")
-          .text("Awaiting Ballots");
-      } else {
-        // Pie generator
-        const pie = d3
-          .pie<Candidate>()
-          .value((d) => Number(d.voteCount))
-          .sort(null)
-          .padAngle(0.035);
-
-        // Arc generators
-        const arc = d3
-          .arc<d3.PieArcDatum<Candidate>>()
-          .innerRadius(innerRadius)
-          .outerRadius(radius)
-          .cornerRadius(6);
-
-        const arcHover = d3
-          .arc<d3.PieArcDatum<Candidate>>()
-          .innerRadius(innerRadius - 2)
-          .outerRadius(radius + 7)
-          .cornerRadius(8);
-
-        const dataReady = pie(candidates.filter((c) => Number(c.voteCount) > 0));
-
-        // Arcs group
-        const paths = svg
-          .selectAll("path")
-          .data(dataReady)
-          .enter()
-          .append("path")
-          .attr("fill", (d, idx) => getCandidateColor(d.data.id, idx))
-          .attr("stroke", "#0f172a")
-          .attr("stroke-width", 2)
-          .style("cursor", "pointer")
-          .style("transition", "transform 0.25s ease, filter 0.25s ease");
-
-        // D3 Transition on render
-        paths
-          .transition()
-          .duration(700)
-          .attrTween("d", function (d) {
-            const interpolate = d3.interpolate({ startAngle: 0, endAngle: 0 }, d);
-            return function (t) {
-              return arc(interpolate(t)) || "";
-            };
-          });
-
-        // Hover interactive effects
-        paths
-          .on("mouseenter", function (_event, d) {
-            d3.select(this)
-              .transition()
-              .duration(150)
-              .attr("d", arcHover as any)
-              .style("filter", "url(#chart-glow)");
-            setHoveredCandidateId(d.data.id);
-          })
-          .on("mouseleave", function () {
-            d3.select(this)
-              .transition()
-              .duration(150)
-              .attr("d", arc as any)
-              .style("filter", "none");
-            setHoveredCandidateId(null);
-          });
-
-        // Center display group
-        const centerGroup = svg.append("g").attr("class", "center-label");
-
-        centerGroup
-          .append("text")
-          .attr("text-anchor", "middle")
-          .attr("dy", "-0.3em")
-          .attr("fill", "#ffffff")
-          .attr("font-size", "22px")
-          .attr("font-weight", "800")
-          .attr("font-family", "monospace")
-          .text(totalVotes.toString());
-
-        centerGroup
-          .append("text")
-          .attr("text-anchor", "middle")
-          .attr("dy", "1.3em")
-          .attr("fill", "#818cf8")
-          .attr("font-size", "10px")
-          .attr("font-weight", "700")
-          .attr("letter-spacing", "0.08em")
-          .text("TOTAL VOTES");
+      if (totalVotes <= 0) {
+        return { emptyRingPath: fallbackRing, slices: [] };
       }
-    } catch (err) {
-      console.warn("D3 chart render warning:", err);
-    }
 
-    return () => {
-      d3.select(svgEl).selectAll("*").interrupt();
-    };
-  }, [candidates, totalVotes]);
+      const pie = d3
+        .pie<Candidate>()
+        .value((d) => Math.max(0, Number(d.voteCount) || 0))
+        .sort(null)
+        .padAngle(0.035);
+
+      const arc = d3
+        .arc<d3.PieArcDatum<Candidate>>()
+        .innerRadius(innerRadius)
+        .outerRadius(radius)
+        .cornerRadius(6);
+
+      const arcHover = d3
+        .arc<d3.PieArcDatum<Candidate>>()
+        .innerRadius(innerRadius - 2)
+        .outerRadius(radius + 7)
+        .cornerRadius(8);
+
+      const activeCandidates = candidates.filter((c) => Number(c.voteCount) > 0);
+      const pieData = pie(activeCandidates);
+
+      const computedSlices = pieData.map((datum, idx) => ({
+        candidate: datum.data,
+        path: arc(datum) || "",
+        hoverPath: arcHover(datum) || arc(datum) || "",
+        color: getCandidateColor(datum.data.id, idx),
+      }));
+
+      return { emptyRingPath: fallbackRing, slices: computedSlices };
+    } catch (err) {
+      console.warn("D3 pie calculation fallback:", err);
+      return { emptyRingPath: "", slices: [] };
+    }
+  }, [candidates, totalVotes, innerRadius, radius]);
 
   return (
-    <div
-      ref={containerRef}
-      className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden"
-    >
+    <div className="bg-slate-900/90 border border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 relative overflow-hidden">
       {/* Left Info / Title */}
       <div className="space-y-4 max-w-sm">
         <div className="flex items-center gap-2">
@@ -269,7 +155,99 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
 
       {/* Center / Right: Interactive D3 Pie Chart Canvas */}
       <div className="relative w-64 h-64 sm:w-72 sm:h-72 flex items-center justify-center shrink-0">
-        <svg ref={svgRef} className="w-full h-full overflow-visible"></svg>
+        <svg
+          viewBox={`0 0 ${width} ${height}`}
+          className="w-full h-full overflow-visible"
+          role="img"
+          aria-label="Real-time vote distribution chart"
+        >
+          <defs>
+            <filter id="chart-glow">
+              <feGaussianBlur stdDeviation="3" result="coloredBlur" />
+              <feMerge>
+                <feMergeNode in="coloredBlur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <g transform={`translate(${width / 2}, ${height / 2})`}>
+            {totalVotes === 0 || slices.length === 0 ? (
+              <>
+                {emptyRingPath && (
+                  <path
+                    d={emptyRingPath}
+                    fill="#1e293b"
+                    stroke="#334155"
+                    strokeWidth={2}
+                    strokeDasharray="4,4"
+                  />
+                )}
+                <text
+                  textAnchor="middle"
+                  dy="-0.2em"
+                  fill="#94a3b8"
+                  fontSize="13px"
+                  fontWeight="600"
+                >
+                  0 Votes
+                </text>
+                <text
+                  textAnchor="middle"
+                  dy="1.4em"
+                  fill="#64748b"
+                  fontSize="10px"
+                >
+                  Awaiting Ballots
+                </text>
+              </>
+            ) : (
+              <>
+                {slices.map((slice) => {
+                  const isHovered = hoveredCandidateId === slice.candidate.id;
+                  return (
+                    <path
+                      key={slice.candidate.id}
+                      d={isHovered ? slice.hoverPath : slice.path}
+                      fill={slice.color}
+                      stroke="#0f172a"
+                      strokeWidth={2}
+                      style={{
+                        cursor: "pointer",
+                        filter: isHovered ? "url(#chart-glow)" : "none",
+                        transition: "all 0.2s ease",
+                      }}
+                      onMouseEnter={() => setHoveredCandidateId(slice.candidate.id)}
+                      onMouseLeave={() => setHoveredCandidateId(null)}
+                    />
+                  );
+                })}
+                <g>
+                  <text
+                    textAnchor="middle"
+                    dy="-0.3em"
+                    fill="#ffffff"
+                    fontSize="22px"
+                    fontWeight="800"
+                    fontFamily="monospace"
+                  >
+                    {totalVotes}
+                  </text>
+                  <text
+                    textAnchor="middle"
+                    dy="1.3em"
+                    fill="#818cf8"
+                    fontSize="10px"
+                    fontWeight="700"
+                    letterSpacing="0.08em"
+                  >
+                    TOTAL VOTES
+                  </text>
+                </g>
+              </>
+            )}
+          </g>
+        </svg>
       </div>
 
       {/* Right / Legend */}
