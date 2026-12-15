@@ -47,6 +47,8 @@ export class ErrorBoundary extends React.Component<
       } catch {
         // ignore
       }
+      window.location.reload();
+      return;
     }
     this.setState({ hasError: false, errorMessage: "" });
   };

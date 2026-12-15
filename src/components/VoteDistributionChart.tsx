@@ -203,11 +203,11 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
               </>
             ) : (
               <>
-                {slices.map((slice) => {
+                {slices.map((slice, idx) => {
                   const isHovered = hoveredCandidateId === slice.candidate.id;
                   return (
                     <path
-                      key={slice.candidate.id}
+                      key={`${slice.candidate.id}-${idx}`}
                       d={isHovered ? slice.hoverPath : slice.path}
                       fill={slice.color}
                       stroke="#0f172a"
