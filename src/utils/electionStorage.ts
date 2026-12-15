@@ -109,16 +109,36 @@ export const loadPersistedElectionState = (
       });
     }
 
-    const transactions =
+    const transactions: TransactionRecord[] =
       Array.isArray(parsed.transactions) && parsed.transactions.length > 0
         ? parsed.transactions
+            .filter((tx) => tx && typeof tx === "object")
+            .map((tx, idx) => ({
+              id: typeof tx.id === "string" && tx.id ? tx.id : `tx-restored-${idx}`,
+              hash:
+                typeof tx.hash === "string" && tx.hash.length >= 10
+                  ? tx.hash
+                  : "0x0000000000000000000000000000000000000000000000000000000000000000",
+              blockNumber: Number(tx.blockNumber) || idx + 1,
+              from:
+                typeof tx.from === "string" && tx.from.length >= 8
+                  ? tx.from
+                  : DEFAULT_HARDHAT_ACCOUNTS[0].address,
+              fromName: typeof tx.fromName === "string" ? tx.fromName : "Verified User",
+              method: typeof tx.method === "string" ? tx.method : "Voting.tx()",
+              details: typeof tx.details === "string" ? tx.details : "Recorded transaction",
+              timestamp: typeof tx.timestamp === "string" ? tx.timestamp : "",
+              status: tx.status === "failed" ? "failed" : "success",
+              gasUsed: typeof tx.gasUsed === "string" ? tx.gasUsed : "21,000",
+              onChain: Boolean(tx.onChain),
+            }))
         : fallback.transactions;
 
     return {
       candidates,
       electionStage,
       voterStates: baseVoterStates,
-      transactions,
+      transactions: transactions.length > 0 ? transactions : fallback.transactions,
     };
   } catch {
     return fallback;
@@ -173,9 +193,17 @@ export const loadPersistedSessionState = (): PersistedSessionState => {
       activeTab = "vote";
     }
 
-    const authenticatedVoter =
-      parsed.authenticatedVoter && parsed.authenticatedVoter.address
-        ? parsed.authenticatedVoter
+    const rawVoter = parsed.authenticatedVoter;
+    const authenticatedVoter: VoterDetail | null =
+      rawVoter && typeof rawVoter.address === "string" && rawVoter.address.length >= 10
+        ? {
+            rollNumber: String(rawVoter.rollNumber || ""),
+            address: rawVoter.address,
+            name: String(rawVoter.name || "Verified Voter"),
+            email: String(rawVoter.email || "N/A"),
+            department: String(rawVoter.department || "General"),
+            role: String(rawVoter.role || "Voter"),
+          }
         : null;
 
     let userScreen: UserScreen =
@@ -186,9 +214,16 @@ export const loadPersistedSessionState = (): PersistedSessionState => {
       userScreen = "auth";
     }
 
-    const selectedAccount =
-      parsed.selectedAccount && parsed.selectedAccount.address
-        ? parsed.selectedAccount
+    const rawAcc = parsed.selectedAccount;
+    const selectedAccount: HardhatAccount =
+      rawAcc && typeof rawAcc.address === "string" && rawAcc.address.length >= 10
+        ? {
+            index: Number(rawAcc.index) || 0,
+            address: rawAcc.address,
+            privateKey: String(rawAcc.privateKey || ""),
+            label: String(rawAcc.label || "Account"),
+            balanceEth: String(rawAcc.balanceEth || "10000.0"),
+          }
         : fallback.selectedAccount;
 
     return {

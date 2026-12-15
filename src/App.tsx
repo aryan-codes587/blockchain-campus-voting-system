@@ -25,16 +25,16 @@ import {
 const ADMIN_OWNER_ACCOUNT: HardhatAccount = DEFAULT_HARDHAT_ACCOUNTS[0];
 
 export default function App() {
-  const initialElectionRef = useRef(loadPersistedElectionState(BUNDLED_VOTERS));
-  const initialSessionRef = useRef(loadPersistedSessionState());
+  const [initialElection] = useState(() => loadPersistedElectionState(BUNDLED_VOTERS));
+  const [initialSession] = useState(() => loadPersistedSessionState());
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>(initialSessionRef.current.activeTab);
-  const [userScreen, setUserScreen] = useState<UserScreen>(initialSessionRef.current.userScreen);
+  const [activeTab, setActiveTab] = useState<ActiveTab>(initialSession.activeTab);
+  const [userScreen, setUserScreen] = useState<UserScreen>(initialSession.userScreen);
   const [selectedAccount, setSelectedAccount] = useState<HardhatAccount>(
-    initialSessionRef.current.selectedAccount
+    initialSession.selectedAccount
   );
   const [authenticatedVoter, setAuthenticatedVoter] = useState<VoterDetail | null>(
-    initialSessionRef.current.authenticatedVoter
+    initialSession.authenticatedVoter
   );
   const [web3Mode, setWeb3Mode] = useState<Web3Mode>("simulated");
 
@@ -51,24 +51,24 @@ export default function App() {
 
   // Election Stage Lifecycle: "not_started" | "active" | "ended"
   const [electionStage, setElectionStage] = useState<ElectionStage>(
-    initialElectionRef.current.electionStage
+    initialElection.electionStage
   );
 
   // Admin Authentication State
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(
-    initialSessionRef.current.isAdminAuthenticated
+    initialSession.isAdminAuthenticated
   );
   const [showAdminLoginModal, setShowAdminLoginModal] = useState<boolean>(false);
 
-  const [candidates, setCandidates] = useState<Candidate[]>(initialElectionRef.current.candidates);
+  const [candidates, setCandidates] = useState<Candidate[]>(initialElection.candidates);
 
   // Track on-chain voting record per address (Secret Ballot: candidate choice is never stored here)
   const [voterStates, setVoterStates] = useState<VoterParticipationMap>(
-    initialElectionRef.current.voterStates
+    initialElection.voterStates
   );
 
   const [transactions, setTransactions] = useState<TransactionRecord[]>(
-    initialElectionRef.current.transactions
+    initialElection.transactions
   );
 
   const transactionsRef = useRef<TransactionRecord[]>(transactions);
@@ -406,10 +406,17 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
+  const switchTab = (tab: ActiveTab) => {
+    setActiveTab(tab);
+    if (typeof window !== "undefined") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
   // Open Admin Portal (go directly to dashboard if already authenticated, else prompt login modal)
   const handleOpenAdminPortal = () => {
     if (isAdminAuthenticated) {
-      setActiveTab("admin_dashboard");
+      switchTab("admin_dashboard");
     } else {
       setShowAdminLoginModal(true);
     }
@@ -418,13 +425,14 @@ export default function App() {
   // Admin login success (preserves active voter session)
   const handleAdminLoginSuccess = () => {
     setIsAdminAuthenticated(true);
-    setActiveTab("admin_dashboard");
+    setShowAdminLoginModal(false);
+    switchTab("admin_dashboard");
   };
 
   // Admin logout (preserves active voter session, clears only admin privileges)
   const handleLogoutAdmin = () => {
     setIsAdminAuthenticated(false);
-    setActiveTab("vote");
+    switchTab("vote");
   };
 
   return (
@@ -433,13 +441,13 @@ export default function App() {
       {/* Header */}
       <Header
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
+        setActiveTab={switchTab}
         selectedAccount={selectedAccount}
         authenticatedVoter={authenticatedVoter}
         contractAddress={contractAddress}
         isAdminAuthenticated={isAdminAuthenticated}
         onOpenAdminLogin={handleOpenAdminPortal}
-        onOpenAdminDashboard={() => setActiveTab("admin_dashboard")}
+        onOpenAdminDashboard={() => switchTab("admin_dashboard")}
         onLogoutAdmin={handleLogoutAdmin}
         voterCount={voters.length}
         userScreen={userScreen}
@@ -459,6 +467,7 @@ export default function App() {
               onOpenAdminLogin={handleOpenAdminPortal}
               electionName={electionName}
               authenticatedVoter={authenticatedVoter}
+              isAdminAuthenticated={isAdminAuthenticated}
               onGoToBallot={() => setUserScreen("ballot")}
             />
           ) : (
@@ -472,6 +481,7 @@ export default function App() {
               electionStage={electionStage}
               onCastVote={handleCastVote}
               electionName={electionName}
+              isAdminAuthenticated={isAdminAuthenticated}
               onOpenAdminLogin={handleOpenAdminPortal}
               onBack={() => setUserScreen("auth")}
             />

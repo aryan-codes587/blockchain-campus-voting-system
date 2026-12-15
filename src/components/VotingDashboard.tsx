@@ -31,6 +31,7 @@ interface VotingDashboardProps {
   electionStage: ElectionStage;
   onCastVote: (candidateId: number) => Promise<void>;
   electionName: string;
+  isAdminAuthenticated?: boolean;
   onOpenAdminLogin: () => void;
   onBack: () => void;
 }
@@ -44,6 +45,7 @@ export const VotingDashboard: React.FC<VotingDashboardProps> = ({
   electionStage,
   onCastVote,
   electionName,
+  isAdminAuthenticated = false,
   onOpenAdminLogin,
   onBack,
 }) => {
@@ -557,10 +559,11 @@ export const VotingDashboard: React.FC<VotingDashboardProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={onOpenAdminLogin}
           className="text-slate-400 hover:text-indigo-300 font-semibold underline underline-offset-4 flex items-center gap-1 self-start sm:self-auto transition cursor-pointer"
         >
-          <span>Admin Login</span>
+          <span>{isAdminAuthenticated ? "Open Admin Dashboard" : "Admin Login"}</span>
           <ChevronRight className="w-3.5 h-3.5" />
         </button>
       </div>

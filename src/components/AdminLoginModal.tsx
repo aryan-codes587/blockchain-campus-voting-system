@@ -20,6 +20,8 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   const [lockoutUntil, setLockoutUntil] = useState<number | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
 
+  const dialogRef = React.useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     setNow(Date.now());
@@ -27,6 +29,10 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
       setError("");
     }
     setLoading(false);
+    // Ensure modal stays centered in view even in auto-height iframes
+    requestAnimationFrame(() => {
+      dialogRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
   }, [isOpen, lockoutUntil]);
 
   useEffect(() => {
@@ -106,8 +112,11 @@ export const AdminLoginModal: React.FC<AdminLoginModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative space-y-6">
+    <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4 overflow-y-auto">
+      <div
+        ref={dialogRef}
+        className="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative space-y-6 my-auto"
+      >
         
         {/* Close Button */}
         <button

@@ -41,159 +41,166 @@ export const VoteDistributionChart: React.FC<VoteDistributionChartProps> = ({
   };
 
   useEffect(() => {
-    if (!svgRef.current || !containerRef.current) return;
+    const svgEl = svgRef.current;
+    if (!svgEl || !containerRef.current) return;
 
-    // Clear previous elements
-    d3.select(svgRef.current).selectAll("*").remove();
+    try {
+      // Interrupt any running transitions and clear previous elements
+      d3.select(svgEl).selectAll("*").interrupt().remove();
 
-    const width = 280;
-    const height = 280;
-    const radius = Math.min(width, height) / 2 - 14;
-    const innerRadius = radius * 0.62; // Donut style for modern clarity
+      const width = 280;
+      const height = 280;
+      const radius = Math.min(width, height) / 2 - 14;
+      const innerRadius = radius * 0.62; // Donut style for modern clarity
 
-    const svg = d3
-      .select(svgRef.current)
-      .attr("viewBox", `0 0 ${width} ${height}`)
-      .attr("width", "100%")
-      .attr("height", "100%")
-      .append("g")
-      .attr("transform", `translate(${width / 2}, ${height / 2})`);
+      const svg = d3
+        .select(svgEl)
+        .attr("viewBox", `0 0 ${width} ${height}`)
+        .attr("width", "100%")
+        .attr("height", "100%")
+        .append("g")
+        .attr("transform", `translate(${width / 2}, ${height / 2})`);
 
-    // Add glowing filter for dark theme aesthetics
-    const defs = svg.append("defs");
-    const filter = defs.append("filter").attr("id", "chart-glow");
-    filter
-      .append("feGaussianBlur")
-      .attr("stdDeviation", "3")
-      .attr("result", "coloredBlur");
-    const feMerge = filter.append("feMerge");
-    feMerge.append("feMergeNode").attr("in", "coloredBlur");
-    feMerge.append("feMergeNode").attr("in", "SourceGraphic");
+      // Add glowing filter for dark theme aesthetics
+      const defs = svg.append("defs");
+      const filter = defs.append("filter").attr("id", "chart-glow");
+      filter
+        .append("feGaussianBlur")
+        .attr("stdDeviation", "3")
+        .attr("result", "coloredBlur");
+      const feMerge = filter.append("feMerge");
+      feMerge.append("feMergeNode").attr("in", "coloredBlur");
+      feMerge.append("feMergeNode").attr("in", "SourceGraphic");
 
-    // Fallback display if zero votes cast yet
-    if (totalVotes === 0) {
-      const arc = d3
-        .arc<any>()
-        .innerRadius(innerRadius)
-        .outerRadius(radius)
-        .startAngle(0)
-        .endAngle(2 * Math.PI);
+      // Fallback display if zero votes cast yet
+      if (totalVotes === 0) {
+        const arc = d3
+          .arc<any>()
+          .innerRadius(innerRadius)
+          .outerRadius(radius)
+          .startAngle(0)
+          .endAngle(2 * Math.PI);
 
-      svg
-        .append("path")
-        .attr("d", arc)
-        .attr("fill", "#1e293b")
-        .attr("stroke", "#334155")
-        .attr("stroke-width", 2)
-        .attr("stroke-dasharray", "4,4");
+        svg
+          .append("path")
+          .attr("d", arc)
+          .attr("fill", "#1e293b")
+          .attr("stroke", "#334155")
+          .attr("stroke-width", 2)
+          .attr("stroke-dasharray", "4,4");
 
-      // Center text
-      svg
-        .append("text")
-        .attr("text-anchor", "middle")
-        .attr("dy", "-0.2em")
-        .attr("fill", "#94a3b8")
-        .attr("font-size", "13px")
-        .attr("font-weight", "600")
-        .text("0 Votes");
+        // Center text
+        svg
+          .append("text")
+          .attr("text-anchor", "middle")
+          .attr("dy", "-0.2em")
+          .attr("fill", "#94a3b8")
+          .attr("font-size", "13px")
+          .attr("font-weight", "600")
+          .text("0 Votes");
 
-      svg
-        .append("text")
-        .attr("text-anchor", "middle")
-        .attr("dy", "1.4em")
-        .attr("fill", "#64748b")
-        .attr("font-size", "10px")
-        .text("Awaiting Ballots");
+        svg
+          .append("text")
+          .attr("text-anchor", "middle")
+          .attr("dy", "1.4em")
+          .attr("fill", "#64748b")
+          .attr("font-size", "10px")
+          .text("Awaiting Ballots");
+      } else {
+        // Pie generator
+        const pie = d3
+          .pie<Candidate>()
+          .value((d) => Number(d.voteCount))
+          .sort(null)
+          .padAngle(0.035);
 
-      return;
+        // Arc generators
+        const arc = d3
+          .arc<d3.PieArcDatum<Candidate>>()
+          .innerRadius(innerRadius)
+          .outerRadius(radius)
+          .cornerRadius(6);
+
+        const arcHover = d3
+          .arc<d3.PieArcDatum<Candidate>>()
+          .innerRadius(innerRadius - 2)
+          .outerRadius(radius + 7)
+          .cornerRadius(8);
+
+        const dataReady = pie(candidates.filter((c) => Number(c.voteCount) > 0));
+
+        // Arcs group
+        const paths = svg
+          .selectAll("path")
+          .data(dataReady)
+          .enter()
+          .append("path")
+          .attr("fill", (d, idx) => getCandidateColor(d.data.id, idx))
+          .attr("stroke", "#0f172a")
+          .attr("stroke-width", 2)
+          .style("cursor", "pointer")
+          .style("transition", "transform 0.25s ease, filter 0.25s ease");
+
+        // D3 Transition on render
+        paths
+          .transition()
+          .duration(700)
+          .attrTween("d", function (d) {
+            const interpolate = d3.interpolate({ startAngle: 0, endAngle: 0 }, d);
+            return function (t) {
+              return arc(interpolate(t)) || "";
+            };
+          });
+
+        // Hover interactive effects
+        paths
+          .on("mouseenter", function (_event, d) {
+            d3.select(this)
+              .transition()
+              .duration(150)
+              .attr("d", arcHover as any)
+              .style("filter", "url(#chart-glow)");
+            setHoveredCandidateId(d.data.id);
+          })
+          .on("mouseleave", function () {
+            d3.select(this)
+              .transition()
+              .duration(150)
+              .attr("d", arc as any)
+              .style("filter", "none");
+            setHoveredCandidateId(null);
+          });
+
+        // Center display group
+        const centerGroup = svg.append("g").attr("class", "center-label");
+
+        centerGroup
+          .append("text")
+          .attr("text-anchor", "middle")
+          .attr("dy", "-0.3em")
+          .attr("fill", "#ffffff")
+          .attr("font-size", "22px")
+          .attr("font-weight", "800")
+          .attr("font-family", "monospace")
+          .text(totalVotes.toString());
+
+        centerGroup
+          .append("text")
+          .attr("text-anchor", "middle")
+          .attr("dy", "1.3em")
+          .attr("fill", "#818cf8")
+          .attr("font-size", "10px")
+          .attr("font-weight", "700")
+          .attr("letter-spacing", "0.08em")
+          .text("TOTAL VOTES");
+      }
+    } catch (err) {
+      console.warn("D3 chart render warning:", err);
     }
 
-    // Pie generator
-    const pie = d3
-      .pie<Candidate>()
-      .value((d) => Number(d.voteCount))
-      .sort(null)
-      .padAngle(0.035);
-
-    // Arc generators
-    const arc = d3
-      .arc<d3.PieArcDatum<Candidate>>()
-      .innerRadius(innerRadius)
-      .outerRadius(radius)
-      .cornerRadius(6);
-
-    const arcHover = d3
-      .arc<d3.PieArcDatum<Candidate>>()
-      .innerRadius(innerRadius - 2)
-      .outerRadius(radius + 7)
-      .cornerRadius(8);
-
-    const dataReady = pie(candidates.filter((c) => Number(c.voteCount) > 0));
-
-    // Arcs group
-    const paths = svg
-      .selectAll("path")
-      .data(dataReady)
-      .enter()
-      .append("path")
-      .attr("fill", (d, idx) => getCandidateColor(d.data.id, idx))
-      .attr("stroke", "#0f172a")
-      .attr("stroke-width", 2)
-      .style("cursor", "pointer")
-      .style("transition", "transform 0.25s ease, filter 0.25s ease");
-
-    // D3 Transition on render
-    paths
-      .transition()
-      .duration(700)
-      .attrTween("d", function (d) {
-        const interpolate = d3.interpolate({ startAngle: 0, endAngle: 0 }, d);
-        return function (t) {
-          return arc(interpolate(t)) || "";
-        };
-      });
-
-    // Hover interactive effects
-    paths
-      .on("mouseenter", function (_event, d) {
-        d3.select(this)
-          .transition()
-          .duration(150)
-          .attr("d", arcHover as any)
-          .style("filter", "url(#chart-glow)");
-        setHoveredCandidateId(d.data.id);
-      })
-      .on("mouseleave", function () {
-        d3.select(this)
-          .transition()
-          .duration(150)
-          .attr("d", arc as any)
-          .style("filter", "none");
-        setHoveredCandidateId(null);
-      });
-
-    // Center display group
-    const centerGroup = svg.append("g").attr("class", "center-label");
-
-    centerGroup
-      .append("text")
-      .attr("text-anchor", "middle")
-      .attr("dy", "-0.3em")
-      .attr("fill", "#ffffff")
-      .attr("font-size", "22px")
-      .attr("font-weight", "800")
-      .attr("font-family", "monospace")
-      .text(totalVotes.toString());
-
-    centerGroup
-      .append("text")
-      .attr("text-anchor", "middle")
-      .attr("dy", "1.3em")
-      .attr("fill", "#818cf8")
-      .attr("font-size", "10px")
-      .attr("font-weight", "700")
-      .attr("letter-spacing", "0.08em")
-      .text("TOTAL VOTES");
+    return () => {
+      d3.select(svgEl).selectAll("*").interrupt();
+    };
   }, [candidates, totalVotes]);
 
   return (

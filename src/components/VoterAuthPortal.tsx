@@ -19,6 +19,7 @@ interface VoterAuthPortalProps {
   onOpenAdminLogin: () => void;
   electionName: string;
   authenticatedVoter?: VoterDetail | null;
+  isAdminAuthenticated?: boolean;
   onGoToBallot?: () => void;
 }
 
@@ -28,6 +29,7 @@ export const VoterAuthPortal: React.FC<VoterAuthPortalProps> = ({
   onOpenAdminLogin,
   electionName,
   authenticatedVoter,
+  isAdminAuthenticated = false,
   onGoToBallot,
 }) => {
   const [rollNumber, setRollNumber] = useState("");
@@ -240,11 +242,25 @@ export const VoterAuthPortal: React.FC<VoterAuthPortalProps> = ({
         {/* Admin Login Prompt */}
         <div className="text-center">
           <button
+            type="button"
             onClick={onOpenAdminLogin}
             className="text-xs text-slate-400 hover:text-slate-200 font-medium inline-flex items-center gap-1.5 transition cursor-pointer"
           >
             <KeyRound className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Are you an Election Administrator? <span className="underline underline-offset-4 text-indigo-300 font-bold">Admin Portal Login</span></span>
+            <span>
+              {isAdminAuthenticated ? (
+                <span className="underline underline-offset-4 text-amber-300 font-bold">
+                  Return to Admin Dashboard
+                </span>
+              ) : (
+                <>
+                  Are you an Election Administrator?{" "}
+                  <span className="underline underline-offset-4 text-indigo-300 font-bold">
+                    Admin Portal Login
+                  </span>
+                </>
+              )}
+            </span>
           </button>
         </div>
 
