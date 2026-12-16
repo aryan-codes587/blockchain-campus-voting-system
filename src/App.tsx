@@ -16,6 +16,7 @@ import {
   ELECTION_STATE_STORAGE_KEY,
   SESSION_STATE_STORAGE_KEY,
   VoterParticipationMap,
+  buildInitialVoterStates,
   loadPersistedElectionState,
   loadPersistedSessionState,
   savePersistedElectionState,
@@ -191,16 +192,18 @@ export default function App() {
       setWeb3Mode(status.mode);
 
       if (status.connected) {
-        const hasSimulatedFallbackVotes = transactionsRef.current.some(
-          (tx) => tx.method === "Voting.vote()" && tx.onChain === false
+        const hasSimulatedLocalOverrides = transactionsRef.current.some(
+          (tx) =>
+            (tx.method === "Voting.vote()" || tx.method === "Voting.resetElection()") &&
+            tx.onChain === false
         );
 
         const liveCandidates = await web3Service.fetchCandidates();
-        if (liveCandidates && liveCandidates.length > 0 && !hasSimulatedFallbackVotes) {
+        if (liveCandidates && liveCandidates.length > 0 && !hasSimulatedLocalOverrides) {
           setCandidates(liveCandidates);
         }
         const liveStage = await web3Service.fetchElectionStage();
-        if (liveStage && !hasSimulatedFallbackVotes) {
+        if (liveStage && !hasSimulatedLocalOverrides) {
           setElectionStage(liveStage);
         }
       } else {
@@ -406,6 +409,32 @@ export default function App() {
     setTransactions((prev) => [newTx, ...prev]);
   };
 
+  // Reset Election to Start State (Admin Only — strictly permitted ONLY after election has ended)
+  const handleResetElection = () => {
+    if (electionStage !== "ended") {
+      return;
+    }
+
+    setElectionStage("not_started");
+    setCandidates((prev) => prev.map((c) => ({ ...c, voteCount: 0 })));
+    setVoterStates(buildInitialVoterStates(votersRef.current));
+
+    const resetTx: TransactionRecord = {
+      id: `tx-${Date.now()}`,
+      hash: `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`,
+      blockNumber: transactionsRef.current.length + 2,
+      from: ADMIN_OWNER_ACCOUNT.address,
+      fromName: "Admin Authority",
+      method: "Voting.resetElection()",
+      details: "Election reset to Pre-Launch Start state after conclusion. All tallies and voter ballots cleared for a new round.",
+      timestamp: new Date().toLocaleTimeString(),
+      status: "success",
+      gasUsed: "42,800",
+      onChain: false,
+    };
+    setTransactions((prev) => [resetTx, ...prev]);
+  };
+
   const switchTab = (tab: ActiveTab) => {
     setActiveTab(tab);
     if (typeof window !== "undefined") {
@@ -501,6 +530,7 @@ export default function App() {
             transactions={transactions}
             onStartVoting={handleStartVoting}
             onEndVoting={handleEndVoting}
+            onResetElection={handleResetElection}
             onAddCandidate={handleAddCandidate}
             onRefreshState={loadBackendData}
             onLogoutAdmin={handleLogoutAdmin}

@@ -34,6 +34,7 @@ interface AdminDashboardProps {
   transactions: TransactionRecord[];
   onStartVoting: () => void;
   onEndVoting: () => void;
+  onResetElection: () => void;
   onAddCandidate: (name: string) => void;
   onRefreshState: () => void;
   onLogoutAdmin: () => void;
@@ -50,6 +51,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   transactions,
   onStartVoting,
   onEndVoting,
+  onResetElection,
   onAddCandidate,
   onRefreshState,
   onLogoutAdmin,
@@ -58,6 +60,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newCandidateName, setNewCandidateName] = useState("");
   const [showAddCandidateModal, setShowAddCandidateModal] = useState(false);
   const [confirmEndModal, setConfirmEndModal] = useState(false);
+  const [confirmResetModal, setConfirmResetModal] = useState(false);
 
   const totalVotes = candidates.reduce((sum, c) => sum + Number(c.voteCount), 0);
   const totalEligibleVoters = voters.length;
@@ -209,7 +212,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   {electionStage === "active" &&
                     "Voters can cast their sealed votes. When ready, click 'End Voting' to finalize tally and announce results."}
                   {electionStage === "ended" &&
-                    "Final results have been declared. You can re-open voting if further balloting is needed."}
+                    "Final results have been declared. You can re-open voting if further balloting is needed, or reset the election back to the start state for a new round."}
                 </p>
               </div>
 
@@ -238,13 +241,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 )}
 
                 {electionStage === "ended" && (
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <button
+                      type="button"
                       onClick={onStartVoting}
-                      className="px-6 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-2xl border border-slate-700 flex items-center gap-2 transition"
+                      className="px-5 py-3.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-2xl border border-slate-700 flex items-center gap-2 transition cursor-pointer"
                     >
-                      <RotateCcw className="w-4 h-4 text-indigo-400" />
+                      <Play className="w-4 h-4 text-emerald-400" />
                       Re-open Voting Session
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setConfirmResetModal(true)}
+                      className="px-5 py-3.5 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 text-xs font-bold rounded-2xl border border-amber-500/40 flex items-center gap-2 transition cursor-pointer shadow-lg shadow-amber-500/10"
+                    >
+                      <RotateCcw className="w-4 h-4 text-amber-400" />
+                      Reset Election to Start
                     </button>
                   </div>
                 )}
@@ -473,6 +486,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 <Flag className="w-4 h-4" />
                 Yes, End Voting Now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* CONFIRM RESET ELECTION MODAL (AVAILABLE ONLY AFTER ENDED)                 */}
+      {/* ========================================================================= */}
+      {confirmResetModal && electionStage === "ended" && (
+        <div className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[100] flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-amber-500/30 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl space-y-5">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-400 flex items-center justify-center border border-amber-500/30">
+              <RotateCcw className="w-6 h-6" />
+            </div>
+
+            <div>
+              <h3 className="text-xl font-bold text-white">Reset Election to Start State?</h3>
+              <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
+                This will return the election to the Pre-Launch start state, clear all candidate vote tallies back to 0, and reset voter participation so registered voters can cast ballots in a fresh election round.
+              </p>
+            </div>
+
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmResetModal(false)}
+                className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmResetModal(false);
+                  onResetElection();
+                }}
+                className="px-5 py-2.5 bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold rounded-xl transition shadow-lg shadow-amber-600/25 flex items-center gap-1.5 cursor-pointer"
+              >
+                <RotateCcw className="w-4 h-4" />
+                Yes, Reset to Start
               </button>
             </div>
           </div>
